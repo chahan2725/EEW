@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>緊急地震速報ビューアーv3.2.1</title>
+<style>
+body {
+  font-family:"Yu Gothic","YuGothic","メイリオ",sans-serif;
+  white-space: pre-wrap;
+  margin: 5px;
+  padding: 5px;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#eew { 
+  margin: 0; 
+  padding: 0; 
+  font-family:"Yu Gothic","YuGothic","メイリオ",sans-serif;
+}
+#status { 
+  font-size: 12px; 
+  margin-bottom: 0px; 
+}
+#copyBtn {
+  font-size: 12px;
+  padding: 2px 5px;
+  margin-bottom: 0px;
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+<div id="status">更新中...</div>
+<button id="copyBtn">本文をコピー</button>
+<pre id="eew">読み込み中...</pre>
+
+<script>
+// 地方 ⇔ 詳細地域 対応表（完全版）
+const regionMap = {
+  "道央": ["石狩", "後志", "空知"],
+  "道南": ["渡島", "檜山", "奥尻島", "胆振", "日高"],
+  "道北": ["上川", "留萌", "宗谷", "利尻礼文"],
+  "道東": ["網走", "北見", "紋別", "十勝", "釧路", "根室"],
+  "青森": ["青森"],
+  "岩手": ["岩手"],
+  "宮城": ["宮城"],
+  "秋田": ["秋田"],
+  "山形": ["山形"],
+  "福島": ["福島"],
+  "茨城": ["茨城"],
+  "栃木": ["栃木"],
+  "群馬": ["群馬"],
+  "埼玉": ["埼玉"],
+  "千葉": ["千葉"],
+  "東京": ["東京"],
+  "伊豆諸島": ["伊豆大島", "新島", "神津島", "三宅島", "八丈島"],
+  "小笠原": ["小笠原"],
+  "神奈川": ["神奈川"],
+  "新潟": ["新潟", "佐渡"],
+  "富山": ["富山"],
+  "石川": ["石川"],
+  "福井": ["福井"],
+  "山梨": ["山梨"],
+  "長野": ["長野"],
+  "岐阜": ["岐阜"],
+  "静岡": ["静岡"],
+  "愛知": ["愛知"],
+  "三重": ["三重"],
+  "滋賀": ["滋賀"],
+  "京都": ["京都府"],
+  "大阪": ["大阪"],
+  "兵庫": ["兵庫", "淡路島"],
+  "奈良": ["奈良"],
+  "和歌山": ["和歌山"],
+  "鳥取": ["鳥取"],
+  "島根": ["島根", "隠岐"],
+  "岡山": ["岡山"],
+  "広島": ["広島"],
+  "山口": ["山口"],
+  "徳島": ["徳島"],
+  "香川": ["香川"],
+  "愛媛": ["愛媛"],
+  "高知": ["高知"],
+  "福岡": ["福岡"],
+  "佐賀": ["佐賀"],
+  "長崎": ["長崎"],
+  "熊本": ["熊本"],
+  "大分": ["大分"],
+  "宮崎": ["宮崎"],
+  "鹿児島": ["薩摩", "大隈", "十島村", "甑島", "種子島", "屋久島"],
+  "奄美群島": ["奄美"],
+  "沖縄本島": ["沖縄本島", "久米島"],
+  "大東島": ["大東島"],
+  "宮古島": ["宮古島"],
+  "八重山": ["石垣島", "与那国島", "西表島"]
+};
+
+const outputEl = document.getElementById("eew");
+const statusEl = document.getElementById("status");
+const copyBtn = document.getElementById("copyBtn");
+
+const chihoMap = {
+  "北海道": ["道北","道央","道南","道東"],
+  "東北": ["青森","岩手","宮城","秋田","山形","福島"],
+  "関東": ["茨城","栃木","群馬","埼玉","千葉","東京","神奈川"],
+  "小笠原": ["小笠原"],
+  "伊豆諸島": ["伊豆諸島"],
+  "甲信": ["山梨","長野"],
+  "北陸": ["富山","石川","福井"],
+  "新潟": ["新潟","佐渡"],
+  "東海": ["岐阜","静岡","愛知","三重"],
+  "近畿": ["滋賀","京都","大阪","兵庫","奈良","和歌山"],
+  "中国": ["鳥取","島根","岡山","広島","山口"],
+  "四国": ["徳島","香川","愛媛","高知"],
+  "九州": ["福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島"],
+  "沖縄": ["沖縄"],
+  "奄美群島": ["奄美群島"],
+  "沖縄本島": ["沖縄本島"],
+  "大東島": ["大東島"],
+  "宮古島": ["宮古島"],
+  "八重山": ["八重山"]
+};
+
+const AREA_ORDER = [
+  "石狩地方北部","石狩地方中部","石狩地方南部",
+  "後志地方北部","後志地方東部","後志地方西部",
+  "空知地方北部","空知地方中部","空知地方南部",
+  "渡島地方北部","渡島地方東部","渡島地方西部",
+  "檜山地方","北海道奥尻島",
+  "胆振地方西部","胆振地方中東部",
+  "日高地方西部","日高地方中部","日高地方東部",
+  "上川地方北部","上川地方中部","上川地方南部",
+  "留萌地方中北部","留萌地方南部",
+  "宗谷地方北部","宗谷地方南部","北海道利尻礼文",
+  "網走地方","北見地方","紋別地方",
+  "十勝地方北部","十勝地方中部","十勝地方南部",
+  "釧路地方北部","釧路地方中南部",
+  "根室地方北部","根室地方中部","根室地方南部",
+
+  "青森県津軽北部","青森県津軽南部","青森県三八上北","青森県下北",
+  "岩手県沿岸北部","岩手県沿岸南部","岩手県内陸北部","岩手県内陸南部",
+  "宮城県北部","宮城県中部","宮城県南部",
+  "秋田県沿岸北部","秋田県沿岸南部","秋田県内陸北部","秋田県内陸南部",
+  "山形県庄内","山形県最上","山形県村山","山形県置賜",
+  "福島県中通り","福島県浜通り","福島県会津",
+
+  "茨城県北部","茨城県南部",
+  "栃木県北部","栃木県南部",
+  "群馬県北部","群馬県南部",
+  "埼玉県北部","埼玉県南部","埼玉県秩父",
+  "千葉県北東部","千葉県北西部","千葉県南部",
+  "東京都２３区","東京都多摩東部","東京都多摩西部",
+  "伊豆大島","新島","神津島","三宅島","八丈島","小笠原",
+  "神奈川県東部","神奈川県西部",
+
+  "新潟県上越","新潟県中越","新潟県下越","新潟県佐渡",
+  "富山県東部","富山県西部",
+  "石川県能登","石川県加賀",
+  "福井県嶺北","福井県嶺南",
+  "山梨県東部・富士五湖","山梨県中・西部",
+  "長野県北部","長野県中部","長野県南部",
+  "岐阜県飛騨","岐阜県美濃東部","岐阜県美濃中西部",
+  "静岡県伊豆","静岡県東部","静岡県中部","静岡県西部",
+  "愛知県東部","愛知県西部",
+  "三重県北部","三重県中部","三重県南部",
+
+  "滋賀県北部","滋賀県南部",
+  "京都府北部","京都府南部",
+  "大阪府北部","大阪府南部",
+  "兵庫県北部","兵庫県南東部","兵庫県南西部","兵庫県淡路島",
+  "奈良県",
+  "和歌山県北部","和歌山県南部",
+
+  "鳥取県東部","鳥取県中部","鳥取県西部",
+  "島根県東部","島根県西部","島根県隠岐",
+  "岡山県北部","岡山県南部",
+  "広島県北部","広島県南東部","広島県南西部",
+  "山口県北部","山口県東部","山口県中部","山口県西部",
+
+  "徳島県北部","徳島県南部",
+  "香川県東部","香川県西部",
+  "愛媛県東予","愛媛県中予","愛媛県南予",
+  "高知県東部","高知県中部","高知県西部",
+
+  "福岡県福岡","福岡県北九州","福岡県筑豊","福岡県筑後",
+  "佐賀県北部","佐賀県南部",
+  "長崎県北部","長崎県南西部","長崎県島原半島","長崎県対馬","長崎県壱岐","長崎県五島",
+  "熊本県阿蘇","熊本県熊本","熊本県球磨","熊本県天草・芦北",
+  "大分県北部","大分県中部","大分県南部","大分県西部",
+  "宮崎県北部平野部","宮崎県北部山沿い","宮崎県南部平野部","宮崎県南部山沿い",
+  "鹿児島県薩摩","鹿児島県大隅","鹿児島県十島村","鹿児島県甑島","鹿児島県種子島","鹿児島県屋久島",
+  "鹿児島県奄美北部","鹿児島県奄美南部",
+
+  "沖縄県本島北部","沖縄県本島中南部","沖縄県久米島","沖縄県大東島",
+  "沖縄県宮古島","沖縄県石垣島","沖縄県与那国島","沖縄県西表島"
+];
+// 地域順ソート用（AREA_ORDER準拠）
+const areaOrderIndex = new Map(
+  AREA_ORDER.map((name, idx) => [name, idx])
+);
+
+function sortByAreaOrder(a, b) {
+  const ia = areaOrderIndex.has(a) ? areaOrderIndex.get(a) : Infinity;
+  const ib = areaOrderIndex.has(b) ? areaOrderIndex.get(b) : Infinity;
+  return ia - ib;
+}
+
+async function updateEEW() {
+  try {
+    const res = await fetch("https://api.wolfx.jp/jma_eew.json");
+    //const res = await fetch("https://script.google.com/macros/s/AKfycbzgP8R7vowRFrefHbUIkAcGt4NFjJZcuVnnpVqIjpprlCA44PtTk7ffHs-f4HP8Yk8A/exec");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+
+    let eewMessage = "";
+
+    if (data.isTraining) {
+      outputEl.textContent = "訓練報のため処理終了";
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth()+1).padStart(2,'0');
+      const d = String(now.getDate()).padStart(2,'0');
+      const h = String(now.getHours()).padStart(2,'0');
+      const min = String(now.getMinutes()).padStart(2,'0');
+      const s = String(now.getSeconds()).padStart(2,'0');
+      statusEl.textContent = `最終更新: ${y}/${m}/${d} ${h}:${min}:${s}`;
+      return;
+    }
+
+    let maxInt = data.MaxIntensity;
+    const isWarn = data.isWarn;
+    let coloredTitle = data.Title;
+
+    if (["1","2"].includes(maxInt)) {
+      coloredTitle = isWarn ? `◆${data.Title}◆` : `◆${data.Title}◆`;
+    } else if (["3","4"].includes(maxInt)) {
+      coloredTitle = isWarn ? `◆${data.Title}◆` : `◆${data.Title}◆`;
+    } else if (["5-","5+","5弱","5強"].includes(maxInt)) {
+      coloredTitle = `◆${data.Title}◆`;
+    } else if (["6-","6弱","6+","6強","7"].includes(maxInt)) {
+      coloredTitle = `◆${data.Title}◆`;
+    } else {
+      coloredTitle = `《${data.Title}》`;
+      maxInt = "不明"
+    }
+
+    eewMessage += coloredTitle;
+
+//β版昨日削除済
+
+    const serialText = data.isFinal ? `# 第${data.Serial}(最終)報` : `# 第${data.Serial}報`;
+    document.body.style.background = data.isFinal ? "#ffffff" : "#f3cccb";
+    let plum = "";
+    if (data.isAssumption) plum = "  /  PLUM法";
+    eewMessage += `\n${serialText}${plum}\n`;
+
+    if (data.isCancel) {
+      const hypocenter = data.Hypocenter ?? "震源地不明";
+      const tz = "Asia/Tokyo";
+      const announceDate = data.AnnouncedTime ? new Date(data.AnnouncedTime) : null;
+      const announceStr = announceDate
+        ? `${String(announceDate.getDate()).padStart(2,'0')}日${String(announceDate.getHours()).padStart(2,'0')}:${String(announceDate.getMinutes()).padStart(2,'0')}:${String(announceDate.getSeconds()).padStart(2,'0')}`
+        : "発表時刻不明";
+
+      eewMessage += `\nこの緊急地震速報${hypocenter ? `（震源地：${hypocenter}）` : ""}はキャンセルされました。この地震は実際には地震が発生していないか、ノイズなどの誤報でしたので、ご安心ください。\n\n${announceStr}　気象庁発表`;
+
+      outputEl.textContent = eewMessage;
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth()+1).padStart(2,'0');
+      const d = String(now.getDate()).padStart(2,'0');
+      const h = String(now.getHours()).padStart(2,'0');
+      const min = String(now.getMinutes()).padStart(2,'0');
+      const s = String(now.getSeconds()).padStart(2,'0');
+      statusEl.textContent = `最終更新: ${y}/${m}/${d} ${h}:${min}:${s}`;
+      return;
+    }
+
+    if (data.isAssumption) {
+      const hypocenter = data.Hypocenter ?? "震源地不明";
+      eewMessage += `
+${hypocenter} で揺れ
+推定最大震度 ${maxInt}
+`;
+    } else {
+      const hypocenter = data.Hypocenter ?? "震源地不明";
+      const magnitude = (data.Magunitude != null) ? Number(data.Magunitude).toFixed(1) : "不明";
+      const depth = data.Depth ?? "不明";
+      eewMessage += `
+${hypocenter} で地震
+推定最大震度 ${maxInt}
+マグニチュード ${magnitude}
+震源の深さ ${depth}km
+`;
+    }
+
+      if (data.WarnArea && data.WarnArea.length > 0) {
+        const int7  = []; const int6p = []; const int6m = [];
+        const int5p = []; const int5m = []; const int4  = [];
+        const int3  = []; const int2  = []; const int1  = [];
+        const int0  = []; // 震度不明・その他
+
+        // ▼ 対象地域（詳細）：元データ順 + 予想震度
+        for (const area of data.WarnArea) {
+          const shindo = area.Shindo1;
+
+          switch (shindo) {
+            case "7": int7.push(area.Chiiki); break;
+            case "6強": case "6+": int6p.push(area.Chiiki); break;
+            case "6弱": case "6-": int6m.push(area.Chiiki); break;
+            case "5強": case "5+": int5p.push(area.Chiiki); break;
+            case "5弱": case "5-": int5m.push(area.Chiiki); break;
+            case "4": int4.push(area.Chiiki); break;
+            case "3": int3.push(area.Chiiki); break;
+            case "2": int2.push(area.Chiiki); break;
+            case "1": int1.push(area.Chiiki); break;
+            default: int0.push(area.Chiiki);
+          }
+        }
+
+        // ▼ ここで地域順ソート
+        int7 .sort(sortByAreaOrder);
+        int6p.sort(sortByAreaOrder);
+        int6m.sort(sortByAreaOrder);
+        int5p.sort(sortByAreaOrder);
+        int5m.sort(sortByAreaOrder);
+        int4 .sort(sortByAreaOrder);
+        int3 .sort(sortByAreaOrder);
+        int2 .sort(sortByAreaOrder);
+        int1 .sort(sortByAreaOrder);
+        int0 .sort(sortByAreaOrder);
+
+        let esi = "";
+        if (int7.length || int6p.length || int6m.length) esi += "⚠️以下の地域は激しい揺れに警戒してください。\n";
+        if (int7.length)  esi += "◁推定震度7▷\n　" + int7.join("\n　") + "\n";
+        if (int6p.length) esi += "◁推定震度6強▷\n　" + int6p.join("\n　") + "\n";
+        if (int6m.length) esi += "◁推定震度6弱▷\n　" + int6m.join("\n　") + "\n";
+        
+        if (int5p.length || int5m.length) esi += "⚠️以下の地域は強い揺れに警戒してください。\n";
+        if (int5p.length) esi += "◁推定震度5強▷\n　" + int5p.join("\n　") + "\n";
+        if (int5m.length) esi += "◁推定震度5弱▷\n　" + int5m.join("\n　") + "\n";
+        
+        if (int4.length)  esi += "⚠️以下の地域は揺れに注意してください。\n";
+        if (int4.length)  esi += "◁推定震度4▷\n　" + int4.join("\n　") + "\n";
+        if (int3.length)  esi += "◁推定震度3▷\n　" + int3.join("\n　") + "\n";
+        if (int2.length)  esi += "◁推定震度2▷\n　" + int2.join("\n　") + "\n";
+        if (int1.length)  esi += "◁推定震度1▷\n　" + int1.join("\n　") + "\n";
+        if (int0.length)  esi += "◁推定震度不明▷\n　" + int0.join("\n　") + "\n";
+      
+        // ▼ 対象地域（地方）抽出
+        const regionSet = new Set();
+      
+        for (const { Chiiki } of data.WarnArea) {
+          for (const [region, areas] of Object.entries(regionMap)) {
+            if (areas.some(area => Chiiki.includes(area))) {
+              regionSet.add(region);
+            }
+          }
+        }
+      
+        // ▼ 地方の表示順（固定）
+        const regionOrder2 = [
+          "道北","道央","道南","道東",
+          "青森","岩手","宮城","秋田","山形","福島",
+          "茨城","栃木","群馬","埼玉","千葉","東京","伊豆諸島","小笠原","神奈川",
+          "新潟","富山","石川","福井","山梨","長野",
+          "岐阜","静岡","愛知","三重",
+          "滋賀","京都","大阪","兵庫","奈良","和歌山",
+          "鳥取","島根","岡山","広島","山口",
+          "徳島","香川","愛媛","高知",
+          "福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島",
+          "奄美群島","沖縄本島","大東島","宮古島","八重山"
+        ];
+      
+        const sortedRegions = regionOrder2.filter(r => regionSet.has(r));
+      
+        // ▼ 出力
+        eewMessage += `\n〚対象地域〛\n${sortedRegions.join("、")}`;
+        eewMessage += `\n\n〚地域ごとの詳しい推定震度〛\n${esi}`;
+      }
+
+      if (data.isSea && data.Depth <= 60) {
+        if (data.isWarn || data.Magunitude >= 6.5) {
+      eewMessage += `\n《津波に注意》
+強い揺れを感じた地域では、津波が襲来する可能性があるため、念のため海岸や川の近くからは離れてください。
+また、常に最新の情報を確認するようにしてください。\n`;
+        }
+      }
+
+    const tz = "Asia/Tokyo";
+    const originStr = data.OriginTime
+      ? (() => {
+          const d = new Date(data.OriginTime);
+          const yyyy = d.getFullYear();
+          const MM = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          const HH = String(d.getHours()).padStart(2, '0');
+          const mm = String(d.getMinutes()).padStart(2, '0');
+          const ss = String(d.getSeconds()).padStart(2, '0');
+          return `${yyyy}/${MM}/${dd} ${HH}:${mm}:${ss}`;
+        })()
+      : "----/--/-- --:--:--";
+    const announceDate = data.AnnouncedTime ? new Date(data.AnnouncedTime) : null;
+    const announceStr = announceDate
+      ? `${String(announceDate.getDate()).padStart(2,'0')}日${String(announceDate.getHours()).padStart(2,'0')}:${String(announceDate.getMinutes()).padStart(2,'0')}:${String(announceDate.getSeconds()).padStart(2,'0')}`
+      : "--日 --:--";
+    
+    eewMessage += `\n${originStr} 地震発生`;
+
+    outputEl.textContent = eewMessage;
+
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth()+1).padStart(2,'0');
+    const d = String(now.getDate()).padStart(2,'0');
+    const h = String(now.getHours()).padStart(2,'0');
+    const min = String(now.getMinutes()).padStart(2,'0');
+    const s = String(now.getSeconds()).padStart(2,'0');
+    statusEl.textContent = `最終更新: ${y}/${m}/${d} ${h}:${min}:${s}`;
+    
+  } catch(e) {
+    outputEl.textContent = "取得エラー: " + e.message + (e.stack ? "\n" + e.stack : "");
+  }
+}
+
+updateEEW();
+setInterval(updateEEW, 2000);
+
+// コピー機能
+copyBtn.addEventListener("click", () => {
+  const text = outputEl.textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const originalText = copyBtn.textContent;
+    copyBtn.textContent = "コピー完了";
+    setTimeout(() => { 
+      copyBtn.textContent = originalText;
+    }, 1500);
+  }).catch(err => {
+    alert("コピーに失敗しました: " + err);
+  });
+});
+</script>
+</body>
+</html>
